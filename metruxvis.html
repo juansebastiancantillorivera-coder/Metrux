@@ -1,0 +1,2344 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#05070A" />
+  <title>METRUX v0.1 — Local Core</title>
+  <style>
+    :root {
+      --bg: #05070A;
+      --surface: #0B1017;
+      --surface-2: #111A24;
+      --border: rgba(0, 229, 255, 0.18);
+      --border-strong: rgba(0, 229, 255, 0.45);
+      --cyan: #00E5FF;
+      --cyan-dim: rgba(0, 229, 255, 0.14);
+      --text: #E8F4F8;
+      --muted: #7F98A8;
+      --ok: #19E68C;
+      --warn: #FFB020;
+      --danger: #FF4D6D;
+      --radius: 14px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      max-width: 100vw;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.4;
+      overscroll-behavior: none;
+    }
+
+    .hud {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100dvh;
+      max-width: 600px;
+      margin: 0 auto;
+      background:
+        radial-gradient(circle at 50% 18%, rgba(0, 229, 255, 0.08), transparent 48%),
+        var(--bg);
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* TOP BAR */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: calc(10px + var(--safe-top)) 14px 10px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(5, 7, 10, 0.92);
+      flex-shrink: 0;
+      z-index: 5;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand-title {
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      font-size: 13px;
+      color: var(--cyan);
+    }
+
+    .conn-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      white-space: nowrap;
+    }
+
+    .conn-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+    }
+
+    .conn-badge.is-offline .conn-dot {
+      background: var(--warn);
+      box-shadow: 0 0 8px var(--warn);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-width: 40px;
+      height: 40px;
+      padding: 0 11px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: border-color 0.15s, background 0.15s, transform 0.1s;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .icon-btn.active {
+      border-color: var(--cyan);
+      background: var(--cyan-dim);
+      color: var(--cyan);
+    }
+
+    .icon-btn.muted {
+      border-color: rgba(255, 77, 109, 0.4);
+      color: var(--danger);
+    }
+
+    /* NOTICE BANNER */
+    .notice-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 14px;
+      background: rgba(255, 176, 32, 0.12);
+      border-bottom: 1px solid rgba(255, 176, 32, 0.32);
+      color: #FFD78A;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+
+    .notice-bar.show {
+      display: flex;
+    }
+
+    .notice-close {
+      background: transparent;
+      border: none;
+      color: inherit;
+      font-size: 16px;
+      width: 28px;
+      height: 28px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* TIMERS STRIP */
+    .timers-bar {
+      display: none;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px 14px;
+      background: rgba(0, 229, 255, 0.06);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .timers-bar.show {
+      display: flex;
+    }
+
+    .timer-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--cyan);
+    }
+
+    .timer-cancel {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 14px;
+      cursor: pointer;
+      padding: 0 2px;
+      line-height: 1;
+    }
+
+    /* METRUX CORE */
+    .core-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 14px 8px;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    .core-btn {
+      position: relative;
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      touch-action: manipulation;
+    }
+
+    .core-ring {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .ring-outer {
+      inset: 0;
+      border: 1.5px solid rgba(0, 229, 255, 0.35);
+      box-shadow: inset 0 0 16px rgba(0, 229, 255, 0.14);
+      animation: spinSlow 14s linear infinite;
+    }
+
+    .ring-dashed {
+      inset: 11px;
+      border: 1.5px dashed rgba(0, 229, 255, 0.55);
+      animation: spinRev 9s linear infinite;
+    }
+
+    .ring-pulse {
+      inset: 22px;
+      border: 1px solid rgba(0, 229, 255, 0.25);
+      opacity: 0;
+    }
+
+    .core-orb {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #99F6FF, var(--cyan) 52%, #006680 100%);
+      box-shadow: 0 0 22px rgba(0, 229, 255, 0.55), inset 0 0 12px rgba(255, 255, 255, 0.45);
+      transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+      animation: idleBreath 3.2s ease-in-out infinite;
+    }
+
+    /* 4 CORE STATES */
+    .core-section[data-state="idle"] .core-state { color: var(--cyan); }
+
+    .core-section[data-state="listening"] .ring-outer {
+      border-color: var(--cyan);
+      animation-duration: 3.5s;
+    }
+    .core-section[data-state="listening"] .ring-pulse {
+      opacity: 1;
+      border-color: var(--cyan);
+      animation: rippleOut 1.1s ease-out infinite;
+    }
+    .core-section[data-state="listening"] .core-orb {
+      animation: listenPulse 0.7s ease-in-out infinite alternate;
+      box-shadow: 0 0 34px rgba(0, 229, 255, 0.95);
+    }
+    .core-section[data-state="listening"] .core-state { color: #7AF4FF; }
+
+    .core-section[data-state="thinking"] .ring-outer {
+      border-color: var(--warn);
+      animation-duration: 1.6s;
+    }
+    .core-section[data-state="thinking"] .ring-dashed {
+      border-color: var(--cyan);
+      animation-duration: 1.1s;
+    }
+    .core-section[data-state="thinking"] .core-orb {
+      background: radial-gradient(circle at 35% 30%, #FFE4A3, var(--warn) 55%, #8A5400 100%);
+      box-shadow: 0 0 26px rgba(255, 176, 32, 0.75);
+      animation: thinkSpin 0.8s ease-in-out infinite alternate;
+    }
+    .core-section[data-state="thinking"] .core-state { color: var(--warn); }
+
+    .core-section[data-state="speaking"] .ring-outer {
+      border-color: var(--ok);
+      box-shadow: 0 0 18px rgba(25, 230, 140, 0.35);
+      animation-duration: 4s;
+    }
+    .core-section[data-state="speaking"] .ring-pulse {
+      opacity: 1;
+      border-color: var(--ok);
+      animation: speakWave 0.65s ease-in-out infinite alternate;
+    }
+    .core-section[data-state="speaking"] .core-orb {
+      background: radial-gradient(circle at 35% 30%, #B8FFE0, var(--ok) 52%, #00704A 100%);
+      box-shadow: 0 0 30px rgba(25, 230, 140, 0.8);
+      animation: speakOrb 0.42s ease-in-out infinite alternate;
+    }
+    .core-section[data-state="speaking"] .core-state { color: var(--ok); }
+
+    .core-meta {
+      margin-top: 6px;
+      text-align: center;
+    }
+
+    .core-state {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .core-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+      min-height: 15px;
+    }
+
+    /* CHAT FEED */
+    .chat-feed {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 8px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      scroll-behavior: smooth;
+    }
+
+    .chat-feed::-webkit-scrollbar {
+      width: 4px;
+    }
+    .chat-feed::-webkit-scrollbar-thumb {
+      background: rgba(0, 229, 255, 0.25);
+      border-radius: 4px;
+    }
+
+    .msg {
+      max-width: 86%;
+      padding: 10px 13px;
+      border-radius: var(--radius);
+      word-wrap: break-word;
+      overflow-wrap: anywhere;
+      font-size: 14.5px;
+      white-space: pre-wrap;
+    }
+
+    .msg.user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.2), rgba(0, 140, 180, 0.16));
+      border: 1px solid var(--border-strong);
+      border-bottom-right-radius: 4px;
+    }
+
+    .msg.metrux {
+      align-self: flex-start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+
+    .msg-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 4px;
+      font-size: 10.5px;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .msg.metrux .msg-sender {
+      color: var(--cyan);
+      font-weight: 700;
+    }
+
+    .msg.user .msg-sender {
+      color: #B4F4FF;
+      font-weight: 700;
+    }
+
+    .msg-actions {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .action-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: var(--cyan-dim);
+      color: var(--cyan);
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* BOTTOM INPUT BAR */
+    .composer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px calc(10px + var(--safe-bottom));
+      border-top: 1px solid var(--border);
+      background: rgba(8, 12, 18, 0.96);
+      flex-shrink: 0;
+    }
+
+    .composer-input {
+      flex: 1;
+      min-width: 0;
+      height: 46px;
+      padding: 0 14px;
+      border-radius: 23px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 15px;
+      outline: none;
+    }
+
+    .composer-input:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.14);
+    }
+
+    .composer-input::placeholder {
+      color: var(--muted);
+    }
+
+    .send-btn, .mic-btn {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      touch-action: manipulation;
+      transition: transform 0.1s, background 0.15s, border-color 0.15s;
+    }
+
+    .send-btn {
+      background: var(--surface-2);
+      color: var(--cyan);
+    }
+
+    .mic-btn {
+      background: var(--cyan);
+      border-color: var(--cyan);
+      color: #031016;
+      box-shadow: 0 0 16px rgba(0, 229, 255, 0.35);
+    }
+
+    .mic-btn.is-listening {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #FFF;
+      box-shadow: 0 0 18px rgba(255, 77, 109, 0.55);
+    }
+
+    .mic-btn.is-interrupt {
+      background: var(--ok);
+      border-color: var(--ok);
+      color: #02140C;
+      box-shadow: 0 0 18px rgba(25, 230, 140, 0.5);
+    }
+
+    .send-btn:active, .mic-btn:active {
+      transform: scale(0.93);
+    }
+
+    /* SLIDE-OVER MEMORY DRAWER */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 4, 8, 0.72);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 20;
+    }
+
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: min(92vw, 390px);
+      height: 100dvh;
+      background: #080D14;
+      border-left: 1px solid var(--border-strong);
+      transform: translateX(102%);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .drawer.open {
+      transform: translateX(0);
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: calc(14px + var(--safe-top)) 14px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .drawer-title {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: var(--cyan);
+      text-transform: uppercase;
+    }
+
+    .drawer-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      padding: 8px 4px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .tab-btn.active {
+      border-color: var(--cyan);
+      background: var(--cyan-dim);
+      color: var(--cyan);
+    }
+
+    .drawer-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .mem-card {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 13.5px;
+    }
+
+    .mem-text {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .mem-sub {
+      display: block;
+      margin-top: 3px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .mem-del {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 77, 109, 0.35);
+      background: rgba(255, 77, 109, 0.1);
+      color: var(--danger);
+      font-size: 14px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      padding: 28px 12px;
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+    }
+
+    .backup-box {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .full-btn {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 14px;
+      border-radius: 11px;
+      border: 1px solid var(--border-strong);
+      background: var(--cyan-dim);
+      color: var(--cyan);
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .full-btn.secondary {
+      background: var(--surface);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .full-btn.danger {
+      background: rgba(255, 77, 109, 0.12);
+      border-color: rgba(255, 77, 109, 0.45);
+      color: var(--danger);
+    }
+
+    .info-card {
+      padding: 11px 12px;
+      border-radius: 11px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .info-card strong {
+      color: var(--text);
+    }
+
+    .hidden-file {
+      display: none;
+    }
+
+    @keyframes spinSlow { to { transform: rotate(360deg); } }
+    @keyframes spinRev { to { transform: rotate(-360deg); } }
+    @keyframes idleBreath {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+    @keyframes listenPulse {
+      from { transform: scale(0.96); }
+      to { transform: scale(1.13); }
+    }
+    @keyframes thinkSpin {
+      from { transform: scale(0.92); }
+      to { transform: scale(1.07); }
+    }
+    @keyframes speakOrb {
+      from { transform: scale(0.95); }
+      to { transform: scale(1.14); }
+    }
+    @keyframes speakWave {
+      from { transform: scale(0.95); opacity: 0.45; }
+      to { transform: scale(1.22); opacity: 0.95; }
+    }
+    @keyframes rippleOut {
+      0% { transform: scale(0.82); opacity: 0.85; }
+      100% { transform: scale(1.38); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-title">METRUX</span>
+        <span class="conn-badge" id="connBadge" title="Estado real de conexión">
+          <span class="conn-dot" id="connDot"></span>
+          <span id="connText">VERIFICANDO</span>
+        </span>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="icon-btn active" id="muteBtn" aria-label="Silenciar o activar voz">
+          <span id="muteLabel">VOZ ON</span>
+        </button>
+        <button type="button" class="icon-btn" id="drawerBtn" aria-label="Abrir memoria y comandos">
+          MEMORIA
+        </button>
+      </div>
+    </header>
+
+    <div class="notice-bar" id="noticeBar" role="status" aria-live="polite">
+      <span id="noticeText"></span>
+      <button type="button" class="notice-close" id="noticeClose" aria-label="Cerrar aviso">✕</button>
+    </div>
+
+    <div class="timers-bar" id="timersBar" aria-live="polite"></div>
+
+    <section class="core-section" id="coreSection" data-state="idle">
+      <button type="button" class="core-btn" id="coreBtn" aria-label="Núcleo Metrux: tocar para hablar o interrumpir">
+        <span class="core-ring ring-outer"></span>
+        <span class="core-ring ring-dashed"></span>
+        <span class="core-ring ring-pulse"></span>
+        <span class="core-orb"></span>
+      </button>
+      <div class="core-meta">
+        <div class="core-state" id="coreStateLabel">REPOSO</div>
+        <div class="core-sub" id="coreSubLabel">Toca el núcleo o el micrófono</div>
+      </div>
+    </section>
+
+    <main class="chat-feed" id="chatFeed" aria-live="polite"></main>
+
+    <form class="composer" id="chatForm" autocomplete="off">
+      <input
+        type="text"
+        id="chatInput"
+        class="composer-input"
+        placeholder="Escríbele a Metrux..."
+        enterkeyhint="send"
+      />
+      <button type="submit" class="send-btn" id="sendBtn" aria-label="Enviar mensaje">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="22" y1="2" x2="11" y2="13"></line>
+          <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+        </svg>
+      </button>
+      <button type="button" class="mic-btn" id="micBtn" aria-label="Hablar o interrumpir a Metrux">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+          <line x1="12" y1="19" x2="12" y2="23"></line>
+          <line x1="8" y1="23" x2="16" y2="23"></line>
+        </svg>
+      </button>
+    </form>
+  </div>
+
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="memoryDrawer" aria-label="Panel de Memoria y Comandos">
+    <div class="drawer-header">
+      <span class="drawer-title">Memoria y Comandos</span>
+      <button type="button" class="icon-btn" id="closeDrawerBtn" aria-label="Cerrar panel">✕</button>
+    </div>
+    <div class="drawer-tabs">
+      <button type="button" class="tab-btn active" data-tab="facts">Recuerdos</button>
+      <button type="button" class="tab-btn" data-tab="notes">Notas</button>
+      <button type="button" class="tab-btn" data-tab="trained">Aprendidos</button>
+      <button type="button" class="tab-btn" data-tab="backup">Respaldo</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+    <input type="file" id="importFileInput" class="hidden-file" accept=".json,application/json" />
+  </aside>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =====================================================================
+         UTILIDADES COMPARTIDAS
+      ===================================================================== */
+      function normalizeText(str) {
+        return String(str || '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      function stripEdgePunct(str) {
+        return String(str || '')
+          .replace(/^[¿¡"'.,;:!?\s]+|[.,;:!?\s"']+$/g, '')
+          .trim();
+      }
+
+      function makeId() {
+        return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function formatClock(date) {
+        return date.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', hour12: true });
+      }
+
+      /* =====================================================================
+         MÓDULO 1: MetruxMemory (Persistencia real en localStorage + JSON)
+      ===================================================================== */
+      const MetruxMemory = (() => {
+        const STORAGE_KEY = 'metrux_v01_memory_store';
+        const MAX_SAVED_MESSAGES = 30;
+        let storageAvailable = true;
+
+        function createDefaultData() {
+          return {
+            version: '0.1',
+            facts: [],
+            notes: [],
+            trained: [],
+            messages: [],
+            settings: { muted: false }
+          };
+        }
+
+        function sanitizeData(raw) {
+          const base = createDefaultData();
+          if (!raw || typeof raw !== 'object') return base;
+
+          if (Array.isArray(raw.facts)) {
+            base.facts = raw.facts
+              .filter(item => item && typeof item.text === 'string' && item.text.trim())
+              .map(item => ({
+                id: typeof item.id === 'string' ? item.id : makeId(),
+                text: item.text.trim(),
+                createdAt: item.createdAt || new Date().toISOString()
+              }));
+          }
+
+          if (Array.isArray(raw.notes)) {
+            base.notes = raw.notes
+              .filter(item => item && typeof item.text === 'string' && item.text.trim())
+              .map(item => ({
+                id: typeof item.id === 'string' ? item.id : makeId(),
+                text: item.text.trim(),
+                createdAt: item.createdAt || new Date().toISOString()
+              }));
+          }
+
+          if (Array.isArray(raw.trained)) {
+            base.trained = raw.trained
+              .filter(item => item && typeof item.trigger === 'string' && typeof item.response === 'string')
+              .map(item => ({
+                id: typeof item.id === 'string' ? item.id : makeId(),
+                trigger: item.trigger.trim(),
+                triggerNorm: stripEdgePunct(normalizeText(item.trigger)),
+                response: item.response.trim(),
+                createdAt: item.createdAt || new Date().toISOString()
+              }))
+              .filter(item => item.triggerNorm && item.response);
+          }
+
+          if (Array.isArray(raw.messages)) {
+            base.messages = raw.messages
+              .filter(m => m && (m.sender === 'user' || m.sender === 'metrux') && typeof m.text === 'string')
+              .slice(-MAX_SAVED_MESSAGES)
+              .map(m => ({
+                id: typeof m.id === 'string' ? m.id : makeId(),
+                sender: m.sender,
+                text: m.text,
+                time: typeof m.time === 'string' ? m.time : formatClock(new Date()),
+                actionUrl: typeof m.actionUrl === 'string' ? m.actionUrl : '',
+                actionLabel: typeof m.actionLabel === 'string' ? m.actionLabel : ''
+              }));
+          }
+
+          if (raw.settings && typeof raw.settings === 'object') {
+            base.settings.muted = Boolean(raw.settings.muted);
+          }
+
+          return base;
+        }
+
+        function load() {
+          try {
+            const raw = window.localStorage.getItem(STORAGE_KEY);
+            if (!raw) return createDefaultData();
+            return sanitizeData(JSON.parse(raw));
+          } catch (err) {
+            storageAvailable = false;
+            return createDefaultData();
+          }
+        }
+
+        let data = load();
+
+        function persist() {
+          try {
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+            storageAvailable = true;
+            return true;
+          } catch (err) {
+            storageAvailable = false;
+            return false;
+          }
+        }
+
+        return {
+          isPersistent() {
+            return storageAvailable;
+          },
+
+          getAll() {
+            return data;
+          },
+
+          getMuted() {
+            return Boolean(data.settings.muted);
+          },
+
+          setMuted(val) {
+            data.settings.muted = Boolean(val);
+            persist();
+          },
+
+          addMessage(sender, text, action = null) {
+            const entry = {
+              id: makeId(),
+              sender,
+              text: String(text || ''),
+              time: formatClock(new Date()),
+              actionUrl: action && action.url ? action.url : '',
+              actionLabel: action && action.label ? action.label : ''
+            };
+            data.messages.push(entry);
+            if (data.messages.length > MAX_SAVED_MESSAGES) {
+              data.messages = data.messages.slice(-MAX_SAVED_MESSAGES);
+            }
+            persist();
+            return entry;
+          },
+
+          clearMessages() {
+            data.messages = [];
+            persist();
+          },
+
+          addFact(text) {
+            const clean = text.trim();
+            const norm = normalizeText(clean);
+            const duplicate = data.facts.find(f => normalizeText(f.text) === norm);
+            if (duplicate) return { item: duplicate, existed: true };
+            const item = { id: makeId(), text: clean, createdAt: new Date().toISOString() };
+            data.facts.push(item);
+            persist();
+            return { item, existed: false };
+          },
+
+          forgetByKeyword(keyword) {
+            const keyNorm = stripEdgePunct(normalizeText(keyword));
+            if (!keyNorm) return [];
+            const removed = [];
+            data.facts = data.facts.filter(f => {
+              const hit = normalizeText(f.text).includes(keyNorm);
+              if (hit) removed.push(f);
+              return !hit;
+            });
+            if (removed.length) persist();
+            return removed;
+          },
+
+          deleteFactById(id) {
+            data.facts = data.facts.filter(f => f.id !== id);
+            persist();
+          },
+
+          addNote(text) {
+            const item = { id: makeId(), text: text.trim(), createdAt: new Date().toISOString() };
+            data.notes.push(item);
+            persist();
+            return { item, index: data.notes.length };
+          },
+
+          deleteNoteByIndex(oneBasedIndex) {
+            const idx = oneBasedIndex - 1;
+            if (idx < 0 || idx >= data.notes.length) return null;
+            const [removed] = data.notes.splice(idx, 1);
+            persist();
+            return removed;
+          },
+
+          deleteNoteById(id) {
+            data.notes = data.notes.filter(n => n.id !== id);
+            persist();
+          },
+
+          saveTrained(trigger, response) {
+            const triggerClean = stripEdgePunct(trigger);
+            const triggerNorm = stripEdgePunct(normalizeText(triggerClean));
+            const respClean = response.trim();
+            if (!triggerNorm || !respClean) return null;
+
+            const existing = data.trained.find(t => t.triggerNorm === triggerNorm);
+            if (existing) {
+              existing.trigger = triggerClean;
+              existing.response = respClean;
+              existing.createdAt = new Date().toISOString();
+              persist();
+              return { item: existing, updated: true };
+            }
+
+            const item = {
+              id: makeId(),
+              trigger: triggerClean,
+              triggerNorm,
+              response: respClean,
+              createdAt: new Date().toISOString()
+            };
+            data.trained.push(item);
+            persist();
+            return { item, updated: false };
+          },
+
+          findTrained(rawText) {
+            const target = stripEdgePunct(normalizeText(rawText));
+            if (!target) return null;
+            return data.trained.find(t => t.triggerNorm === target) || null;
+          },
+
+          deleteTrainedById(id) {
+            data.trained = data.trained.filter(t => t.id !== id);
+            persist();
+          },
+
+          exportJSON() {
+            const payload = JSON.stringify(data, null, 2);
+            const blob = new Blob([payload], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const stamp = new Date().toISOString().slice(0, 10);
+            a.href = url;
+            a.download = `metrux-memoria-${stamp}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+          },
+
+          importJSON(rawJsonString) {
+            const parsed = JSON.parse(rawJsonString);
+            if (!parsed || typeof parsed !== 'object') {
+              throw new Error('El archivo no tiene un formato JSON válido.');
+            }
+            const hasKnownKeys =
+              Array.isArray(parsed.facts) ||
+              Array.isArray(parsed.notes) ||
+              Array.isArray(parsed.trained) ||
+              Array.isArray(parsed.messages);
+            if (!hasKnownKeys) {
+              throw new Error('El JSON no corresponde a un respaldo de Metrux.');
+            }
+            data = sanitizeData(parsed);
+            persist();
+            return data;
+          }
+        };
+      })();
+
+      /* =====================================================================
+         MÓDULO 2: MetruxVoice (Voz nativa Android + interrupción instantánea)
+      ===================================================================== */
+      const MetruxVoice = (() => {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+        const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
+
+        let recognition = null;
+        let selectedVoice = null;
+        let activeLang = 'es-CO';
+        let isListening = false;
+        let isSpeaking = false;
+        let speakWatchdog = null;
+        let muted = MetruxMemory.getMuted();
+
+        let callbacks = {
+          onState: () => {},
+          onInterim: () => {},
+          onFinalTranscript: () => {},
+          onNotice: () => {}
+        };
+
+        const MALE_HINTS = [
+          'male', 'hombre', 'diego', 'jorge', 'carlos', 'pablo', 'juan',
+          'raul', 'alvaro', 'enrique', 'miguel', 'tomas', 'alonso', 'emilio',
+          'es-es-x-eed', 'es-es-x-eef', 'es-us-x-sfb', 'es-us-x-esf'
+        ];
+
+        const FEMALE_HINTS = [
+          'female', 'mujer', 'monica', 'paulina', 'helena', 'laura', 'elena',
+          'sabina', 'lucia', 'sofia', 'camila', 'salome', 'es-es-x-eea',
+          'es-es-x-eec', 'es-us-x-esd'
+        ];
+
+        function pickBestMaleSpanishVoice() {
+          if (!synth) return null;
+          const voices = synth.getVoices();
+          if (!voices || !voices.length) return null;
+
+          const esVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('es'));
+          if (!esVoices.length) return null;
+
+          let best = esVoices[0];
+          let bestScore = -999;
+
+          for (const v of esVoices) {
+            const name = (v.name || '').toLowerCase();
+            const lang = (v.lang || '').toLowerCase();
+            let score = 0;
+
+            if (lang === 'es-co') score += 35;
+            else if (lang === 'es-419' || lang === 'es-mx' || lang === 'es-us') score += 25;
+            else if (lang === 'es-es') score += 20;
+            else score += 10;
+
+            if (MALE_HINTS.some(h => name.includes(h))) score += 50;
+            if (FEMALE_HINTS.some(h => name.includes(h))) score -= 35;
+            if (v.localService) score += 8;
+
+            if (score > bestScore) {
+              bestScore = score;
+              best = v;
+            }
+          }
+
+          selectedVoice = best;
+          return best;
+        }
+
+        if (synth) {
+          pickBestMaleSpanishVoice();
+          if (typeof synth.onvoiceschanged !== 'undefined') {
+            synth.onvoiceschanged = () => pickBestMaleSpanishVoice();
+          }
+        }
+
+        function cleanForSpeech(text) {
+          return String(text || '')
+            .replace(/https?:\/\/\S+/gi, 'enlace listo en pantalla')
+            .replace(/[•▪►✅❌⚠️🔊🔇⏱️]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        }
+
+        function clearSpeakWatchdog() {
+          if (speakWatchdog) {
+            clearTimeout(speakWatchdog);
+            speakWatchdog = null;
+          }
+        }
+
+        function stopSpeaking() {
+          clearSpeakWatchdog();
+          if (synth) {
+            try { synth.cancel(); } catch (_) {}
+          }
+          if (isSpeaking) {
+            isSpeaking = false;
+            if (!isListening) callbacks.onState('idle');
+          }
+        }
+
+        function speak(text) {
+          if (muted || !synth) return;
+          const spoken = cleanForSpeech(text);
+          if (!spoken) return;
+
+          stopSpeaking();
+          if (!selectedVoice) pickBestMaleSpanishVoice();
+
+          const utter = new SpeechSynthesisUtterance(spoken);
+          if (selectedVoice) {
+            utter.voice = selectedVoice;
+            utter.lang = selectedVoice.lang || 'es-CO';
+          } else {
+            utter.lang = 'es-CO';
+          }
+
+          const voiceNameLower = selectedVoice ? selectedVoice.name.toLowerCase() : '';
+          const confirmedMale = MALE_HINTS.some(h => voiceNameLower.includes(h));
+          utter.rate = 1.03;
+          utter.pitch = confirmedMale ? 0.96 : 0.88;
+
+          utter.onstart = () => {
+            isSpeaking = true;
+            callbacks.onState('speaking');
+            clearSpeakWatchdog();
+            const estimatedMs = Math.max(4000, spoken.length * 115 + 3500);
+            speakWatchdog = setTimeout(() => {
+              if (isSpeaking && synth && !synth.speaking) {
+                isSpeaking = false;
+                if (!isListening) callbacks.onState('idle');
+              }
+            }, estimatedMs);
+          };
+
+          utter.onend = () => {
+            clearSpeakWatchdog();
+            isSpeaking = false;
+            if (!isListening) callbacks.onState('idle');
+          };
+
+          utter.onerror = () => {
+            clearSpeakWatchdog();
+            isSpeaking = false;
+            if (!isListening) callbacks.onState('idle');
+          };
+
+          try {
+            synth.speak(utter);
+          } catch (_) {
+            isSpeaking = false;
+            callbacks.onState('idle');
+          }
+        }
+
+        function startListening(langOverride) {
+          if (!SpeechRec) {
+            callbacks.onNotice('Este navegador no expone SpeechRecognition. El chat por texto sigue 100% activo.');
+            callbacks.onState('idle');
+            return false;
+          }
+
+          if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+            callbacks.onNotice('Chrome bloquea el micrófono fuera de localhost o HTTPS. Ábrelo desde servidor local; el texto sigue funcionando.');
+            callbacks.onState('idle');
+            return false;
+          }
+
+          stopSpeaking();
+
+          if (isListening && recognition) {
+            stopListening();
+            return false;
+          }
+
+          const langToUse = langOverride || activeLang;
+
+          try {
+            recognition = new SpeechRec();
+            recognition.lang = langToUse;
+            recognition.continuous = false;
+            recognition.interimResults = true;
+            recognition.maxAlternatives = 1;
+
+            let gotFinal = false;
+
+            recognition.onstart = () => {
+              isListening = true;
+              callbacks.onState('listening', `Escuchando (${langToUse})...`);
+            };
+
+            recognition.onresult = (event) => {
+              let interim = '';
+              let finalChunk = '';
+              for (let i = event.resultIndex; i < event.results.length; i++) {
+                const chunk = event.results[i][0].transcript;
+                if (event.results[i].isFinal) {
+                  finalChunk += chunk;
+                } else {
+                  interim += chunk;
+                }
+              }
+              if (interim) callbacks.onInterim(interim.trim());
+              if (finalChunk.trim() && !gotFinal) {
+                gotFinal = true;
+                callbacks.onInterim('');
+                callbacks.onFinalTranscript(finalChunk.trim());
+              }
+            };
+
+            recognition.onerror = (event) => {
+              const code = event.error || 'unknown';
+              isListening = false;
+
+              if (code === 'language-not-supported' && langToUse === 'es-CO') {
+                activeLang = 'es-ES';
+                startListening('es-ES');
+                return;
+              }
+
+              if (code === 'not-allowed' || code === 'service-not-allowed') {
+                callbacks.onNotice('Permiso de micrófono bloqueado. Habilítalo en Chrome o usa el chat escrito.');
+              } else if (code === 'network') {
+                callbacks.onNotice('El dictado por voz en Chrome Android necesita internet (o paquete offline de voz). Puedes escribir sin conexión.');
+              } else if (code === 'audio-capture') {
+                callbacks.onNotice('No se detectó entrada de micrófono disponible.');
+              } else if (code !== 'no-speech' && code !== 'aborted') {
+                callbacks.onNotice(`Micrófono interrumpido (${code}). El chat por texto sigue activo.`);
+              }
+              callbacks.onState('idle');
+            };
+
+            recognition.onend = () => {
+              isListening = false;
+              callbacks.onInterim('');
+              if (!isSpeaking) callbacks.onState('idle');
+            };
+
+            recognition.start();
+            return true;
+          } catch (err) {
+            isListening = false;
+            callbacks.onNotice('No se pudo iniciar el micrófono en este entorno. Usa el teclado sin problema.');
+            callbacks.onState('idle');
+            return false;
+          }
+        }
+
+        function stopListening() {
+          if (recognition) {
+            try { recognition.stop(); } catch (_) {}
+          }
+          isListening = false;
+          callbacks.onInterim('');
+          if (!isSpeaking) callbacks.onState('idle');
+        }
+
+        function handlePrimaryTrigger() {
+          if (isSpeaking) {
+            stopSpeaking();
+            startListening();
+            return;
+          }
+          if (isListening) {
+            stopListening();
+            return;
+          }
+          startListening();
+        }
+
+        return {
+          init(hooks) {
+            callbacks = { ...callbacks, ...hooks };
+          },
+          speak,
+          stopSpeaking,
+          startListening,
+          stopListening,
+          handlePrimaryTrigger,
+          isListening: () => isListening,
+          isSpeaking: () => isSpeaking,
+          isMuted: () => muted,
+          toggleMute() {
+            muted = !muted;
+            MetruxMemory.setMuted(muted);
+            if (muted) stopSpeaking();
+            return muted;
+          },
+          getVoiceInfo() {
+            if (!synth) return 'Sin síntesis de voz';
+            if (!selectedVoice) pickBestMaleSpanishVoice();
+            return selectedVoice ? `${selectedVoice.name} (${selectedVoice.lang})` : 'Voz predeterminada del sistema';
+          }
+        };
+      })();
+
+      /* =====================================================================
+         MÓDULO 3: MetruxBrain (Cerebro local desacoplado + utilidades puras)
+      ===================================================================== */
+      const MetruxBrain = (() => {
+        /* Calculadora segura con parser descendente recursivo (CERO eval) */
+        function evaluateSafeMath(expression) {
+          const tokens = [];
+          let i = 0;
+
+          while (i < expression.length) {
+            const ch = expression[i];
+            if (/\s/.test(ch)) {
+              i++;
+              continue;
+            }
+            if (/[0-9.]/.test(ch)) {
+              let numStr = '';
+              let dots = 0;
+              while (i < expression.length && /[0-9.]/.test(expression[i])) {
+                if (expression[i] === '.') dots++;
+                if (dots > 1) return null;
+                numStr += expression[i++];
+              }
+              const val = Number(numStr);
+              if (!Number.isFinite(val)) return null;
+              tokens.push({ type: 'num', value: val });
+              continue;
+            }
+            if ('+-*/%^()'.includes(ch)) {
+              tokens.push({ type: 'op', value: ch });
+              i++;
+              continue;
+            }
+            return null;
+          }
+
+          if (!tokens.length) return null;
+
+          let pos = 0;
+          const peek = () => tokens[pos] || null;
+          const consume = () => tokens[pos++];
+
+          function parseExpr() {
+            let left = parseTerm();
+            while (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
+              const op = consume().value;
+              const right = parseTerm();
+              left = op === '+' ? left + right : left - right;
+            }
+            return left;
+          }
+
+          function parseTerm() {
+            let left = parsePower();
+            while (peek() && peek().type === 'op' && (peek().value === '*' || peek().value === '/' || peek().value === '%')) {
+              const op = consume().value;
+              const right = parsePower();
+              if ((op === '/' || op === '%') && right === 0) {
+                throw new Error('DIV_ZERO');
+              }
+              if (op === '*') left *= right;
+              else if (op === '/') left /= right;
+              else left %= right;
+            }
+            return left;
+          }
+
+          function parsePower() {
+            let base = parseUnary();
+            if (peek() && peek().type === 'op' && peek().value === '^') {
+              consume();
+              const exp = parsePower();
+              base = Math.pow(base, exp);
+            }
+            return base;
+          }
+
+          function parseUnary() {
+            if (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
+              const op = consume().value;
+              const val = parseUnary();
+              return op === '-' ? -val : val;
+            }
+            return parsePrimary();
+          }
+
+          function parsePrimary() {
+            const tok = peek();
+            if (!tok) throw new Error('SYNTAX');
+            if (tok.type === 'num') {
+              consume();
+              return tok.value;
+            }
+            if (tok.type === 'op' && tok.value === '(') {
+              consume();
+              const val = parseExpr();
+              if (!peek() || peek().value !== ')') throw new Error('SYNTAX');
+              consume();
+              return val;
+            }
+            throw new Error('SYNTAX');
+          }
+
+          try {
+            const result = parseExpr();
+            if (pos !== tokens.length || !Number.isFinite(result)) return null;
+            return Number(result.toFixed(10));
+          } catch (err) {
+            if (err && err.message === 'DIV_ZERO') return 'DIV_ZERO';
+            return null;
+          }
+        }
+
+        function tryMathIntent(normClean) {
+          const explicitPrefix = /^(?:cuanto\s+es|cuanto\s+da|calcula(?:r)?|resultado\s+de)\s+(.+)$/;
+          const match = normClean.match(explicitPrefix);
+          const candidateRaw = match ? match[1] : normClean;
+
+          let expr = candidateRaw
+            .replace(/(\d+(?:[.,]\d+)?)\s*%\s*de\s*(\d+(?:[.,]\d+)?)/g, '($1 / 100) * $2')
+            .replace(/\bmultiplicado\s+por\b/g, '*')
+            .replace(/\bdividido\s+(?:entre|por)\b/g, '/')
+            .replace(/\bdividido\b/g, '/')
+            .replace(/\bentre\b/g, '/')
+            .replace(/\belevado\s+a(?:l)?\b/g, '^')
+            .replace(/\bmas\b/g, '+')
+            .replace(/\bmenos\b/g, '-')
+            .replace(/\bpor\b/g, '*')
+            .replace(/[×]/g, '*')
+            .replace(/[÷]/g, '/')
+            .replace(/(\d)\s*x\s*(\d)/g, '$1 * $2')
+            .replace(/(\d),(\d)/g, '$1.$2')
+            .trim();
+
+          if (!/^[\d\s().,+\-*/%^]+$/.test(expr)) return null;
+          if (!/\d/.test(expr)) return null;
+          if (!match && !/[+\-*/%^]/.test(expr)) return null;
+
+          const result = evaluateSafeMath(expr);
+          if (result === 'DIV_ZERO') {
+            return { text: 'Dividir entre cero no tiene sentido matemático. Pásame otro número.' };
+          }
+          if (result === null) return null;
+
+          const formatted = Number.isInteger(result)
+            ? result.toLocaleString('es-CO')
+            : result.toLocaleString('es-CO', { maximumFractionDigits: 6 });
+
+          return { text: `Resultado: ${formatted}.` };
+        }
+
+        function parseWhatsAppPayload(rawAfterCommand) {
+          const tokens = rawAfterCommand.trim().split(/\s+/);
+          let rawDigits = '';
+          let splitIdx = 0;
+
+          for (let i = 0; i < tokens.length; i++) {
+            const cleaned = tokens[i].replace(/[-().]/g, '');
+            if (/^\+?\d+$/.test(cleaned)) {
+              const onlyNums = cleaned.replace(/\D/g, '');
+              if (rawDigits.length + onlyNums.length <= 13) {
+                rawDigits += onlyNums;
+                splitIdx = i + 1;
+                if (rawDigits.length >= 10) break;
+                continue;
+              }
+            }
+            break;
+          }
+
+          if (rawDigits.length < 7) return null;
+          const finalPhone = rawDigits.length === 10 && rawDigits.startsWith('3')
+            ? '57' + rawDigits
+            : rawDigits;
+          const message = tokens.slice(splitIdx).join(' ').trim();
+          return { phone: finalPhone, message };
+        }
+
+        async function process(rawInput, deps) {
+          const raw = String(rawInput || '').trim();
+          if (!raw) return null;
+
+          const norm = normalizeText(raw);
+          const normClean = stripEdgePunct(norm);
+
+          /* 1. Entrenamiento propio: aprende: cuando diga [frase] responde [respuesta] */
+          const learnMatch = raw.match(
+            /^aprende\s*:?\s*cuando\s+(?:yo\s+)?diga\s+["“]?(.+?)["”]?\s+(?:responde|contesta|di)\s*:?\s*["“]?(.+?)["”]?$/i
+          );
+          if (learnMatch) {
+            const phrase = learnMatch[1].replace(/[,;:\s]+$/, '').trim();
+            const reply = learnMatch[2].trim();
+            const saved = MetruxMemory.saveTrained(phrase, reply);
+            if (!saved) {
+              return { text: 'Me faltó la frase o la respuesta. Usa: aprende: cuando diga [frase] responde [respuesta]' };
+            }
+            deps.onMemoryChanged();
+            return {
+              text: saved.updated
+                ? `Actualizado. Cuando digas "${saved.item.trigger}", responderé: "${saved.item.response}".`
+                : `Listo, ya quedó grabado. Cuando digas "${saved.item.trigger}", responderé: "${saved.item.response}".`
+            };
+          }
+
+          /* 2. Comandos ya aprendidos por el usuario */
+          const trainedHit = MetruxMemory.findTrained(raw);
+          if (trainedHit) {
+            return { text: trainedHit.response };
+          }
+
+          /* 3. Memoria persistente */
+          const rememberMatch = raw.match(/^(?:metrux[,\s]+)?(?:recuerda(?:\s+que)?|recuerdame\s+que|guarda\s+que)\s+(.+)$/i);
+          if (rememberMatch) {
+            const fact = rememberMatch[1].trim();
+            const res = MetruxMemory.addFact(fact);
+            deps.onMemoryChanged();
+            return {
+              text: res.existed
+                ? `Eso ya lo tenía guardado: "${res.item.text}".`
+                : `Anotado en memoria: "${res.item.text}".`
+            };
+          }
+
+          if (/^(?:que\s+recuerdas|que\s+sabes(?:\s+de\s+mi)?|ver\s+recuerdos|ver\s+memoria|mi\s+memoria|muestra\s+(?:mi\s+)?memoria)$/.test(normClean)) {
+            const facts = MetruxMemory.getAll().facts;
+            if (!facts.length) {
+              return { text: 'Todavía no me has guardado recuerdos. Dime por ejemplo: recuerda que estudio mecánica automotriz.' };
+            }
+            const list = facts.map((f, idx) => `${idx + 1}. ${f.text}`).join('\n');
+            return { text: `Esto es lo que tengo guardado:\n${list}` };
+          }
+
+          const forgetMatch = normClean.match(/^(?:olvida|borra\s+recuerdo|elimina\s+recuerdo)\s+(.+)$/);
+          if (forgetMatch) {
+            const keyword = forgetMatch[1].trim();
+            const removed = MetruxMemory.forgetByKeyword(keyword);
+            deps.onMemoryChanged();
+            if (!removed.length) {
+              return { text: `No encontré ningún recuerdo que contenga "${keyword}".` };
+            }
+            return {
+              text: removed.length === 1
+                ? `Listo, borré de memoria: "${removed[0].text}".`
+                : `Listo, borré ${removed.length} recuerdos relacionados con "${keyword}".`
+            };
+          }
+
+          /* 4. Notas / ideas de proyectos */
+          const addNoteMatch = raw.match(/^(?:anota|apunta|nueva\s+nota|guarda\s+nota|agrega\s+nota)\s*:?\s*(.+)$/i);
+          if (addNoteMatch) {
+            const res = MetruxMemory.addNote(addNoteMatch[1]);
+            deps.onMemoryChanged();
+            return { text: `Nota #${res.index} guardada: "${res.item.text}".` };
+          }
+
+          if (/^(?:ver\s+notas|mis\s+notas|que\s+notas\s+tengo|muestra\s+(?:mis\s+)?notas|lista\s+de\s+notas)$/.test(normClean)) {
+            const notes = MetruxMemory.getAll().notes;
+            if (!notes.length) {
+              return { text: 'No tienes notas todavía. Prueba con: anota mejorar la voz de Metrux.' };
+            }
+            const list = notes.map((n, idx) => `${idx + 1}. ${n.text}`).join('\n');
+            return { text: `Tus notas:\n${list}` };
+          }
+
+          const delNoteMatch = normClean.match(/^(?:borra|elimina|quita)\s+(?:la\s+)?nota\s*(?:numero\s*|nro\.?\s*|#\s*)?(\d+)$/);
+          if (delNoteMatch) {
+            const num = parseInt(delNoteMatch[1], 10);
+            const removed = MetruxMemory.deleteNoteByIndex(num);
+            deps.onMemoryChanged();
+            if (!removed) {
+              return { text: `No existe la nota número ${num}. Escribe "ver notas" para revisar la lista.` };
+            }
+            return { text: `Nota #${num} eliminada: "${removed.text}".` };
+          }
+
+          /* 5. Temporizador real con Web Audio API */
+          const timerMatch = normClean.match(
+            /(?:(?:pon\s+(?:un\s+)?)?(?:temporizador|timer|alarma|cuenta\s+regresiva)(?:\s+de|\s+en|\s+para)?|(?:avisame|recuerdame)\s+en)\s+(\d+(?:[.,]\d+)?)\s*(segundos?|seg|s|minutos?|min|m)\b/
+          );
+          if (timerMatch) {
+            const amount = parseFloat(timerMatch[1].replace(',', '.'));
+            const unitRaw = timerMatch[2];
+            const isMin = unitRaw.startsWith('m');
+            const totalSeconds = Math.round(isMin ? amount * 60 : amount);
+
+            if (!Number.isFinite(totalSeconds) || totalSeconds <= 0 || totalSeconds > 86400) {
+              return { text: 'Pon un tiempo válido entre 1 segundo y 24 horas.' };
+            }
+            const label = isMin
+              ? `${amount} ${amount === 1 ? 'minuto' : 'minutos'}`
+              : `${amount} ${amount === 1 ? 'segundo' : 'segundos'}`;
+            deps.startTimer(totalSeconds, label);
+            return { text: `Temporizador de ${label} en marcha. Te aviso con sonido cuando termine.` };
+          }
+
+          /* 6. Acciones rápidas para Android (WhatsApp, YouTube, Google) */
+          const waMatch = raw.match(/^(?:envia(?:r)?\s+|manda(?:r)?\s+|abre\s+)?whatsapp\s+(?:a\s+)?(.+)$/i);
+          if (waMatch) {
+            const parsed = parseWhatsAppPayload(waMatch[1]);
+            if (!parsed) {
+              return { text: 'Usa: whatsapp a [número] [mensaje]. Ejemplo: whatsapp a 3001234567 ya salgo.' };
+            }
+            const url = parsed.message
+              ? `https://wa.me/${parsed.phone}?text=${encodeURIComponent(parsed.message)}`
+              : `https://wa.me/${parsed.phone}`;
+            deps.openExternal(url);
+            return {
+              text: parsed.message
+                ? `Abriendo WhatsApp para ${parsed.phone} con el mensaje listo.`
+                : `Abriendo chat de WhatsApp con ${parsed.phone}.`,
+              action: { url, label: `Abrir WhatsApp (${parsed.phone})` }
+            };
+          }
+
+          const ytMatch = raw.match(/^(?:abre\s+youtube|youtube|pon\s+en\s+youtube|busca\s+en\s+youtube)(?:\s+(.+))?$/i);
+          if (ytMatch) {
+            const topic = (ytMatch[1] || '').trim();
+            const url = topic
+              ? `https://www.youtube.com/results?search_query=${encodeURIComponent(topic)}`
+              : 'https://m.youtube.com';
+            deps.openExternal(url);
+            return {
+              text: topic ? `Abriendo YouTube con "${topic}".` : 'Abriendo YouTube.',
+              action: { url, label: topic ? `YouTube: ${topic}` : 'Abrir YouTube' }
+            };
+          }
+
+          const searchMatch = raw.match(/^(?:busca(?:r)?(?:\s+en\s+google)?|googlea)\s+(.+)$/i);
+          if (searchMatch) {
+            const topic = searchMatch[1].trim();
+            const url = `https://www.google.com/search?q=${encodeURIComponent(topic)}`;
+            deps.openExternal(url);
+            return {
+              text: navigator.onLine
+                ? `Lanzando búsqueda de "${topic}" en Google.`
+                : `Estás sin conexión ahora mismo. Igual te dejo el botón listo para buscar "${topic}" cuando vuelva el internet.`,
+              action: { url, label: `Buscar "${topic}"` }
+            };
+          }
+
+          /* 7. Datos del sistema (hora, fecha, batería, estado) */
+          if (/\b(?:que\s+hora\s+es|dime\s+la\s+hora|hora\s+actual|^hora$)\b/.test(normClean)) {
+            const now = new Date();
+            return { text: `Son las ${formatClock(now)}.` };
+          }
+
+          if (/\b(?:que\s+(?:dia|fecha)\s+es|dime\s+la\s+fecha|fecha\s+(?:de\s+)?hoy|^fecha$)\b/.test(normClean)) {
+            const now = new Date();
+            const formatted = now.toLocaleDateString('es-CO', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric'
+            });
+            return { text: `Hoy es ${formatted}.` };
+          }
+
+          if (/\b(?:bateria|cuanta\s+bateria|nivel\s+de\s+bateria|carga\s+del\s+celular)\b/.test(normClean)) {
+            if (typeof navigator.getBattery === 'function') {
+              try {
+                const bat = await navigator.getBattery();
+                const pct = Math.round(bat.level * 100);
+                const state = bat.charging ? 'y está cargando' : 'y no está conectado al cargador';
+                return { text: `La batería está al ${pct}% ${state}.` };
+              } catch (_) {
+                return { text: 'El navegador bloqueó el acceso a la batería en este modo.' };
+              }
+            }
+            return { text: 'Este navegador no expone la API de batería (`navigator.getBattery`).' };
+          }
+
+          if (/^(?:estado|diagnostico|sistema|status)$/.test(normClean)) {
+            const mem = MetruxMemory.getAll();
+            let batText = 'no disponible';
+            if (typeof navigator.getBattery === 'function') {
+              try {
+                const bat = await navigator.getBattery();
+                batText = `${Math.round(bat.level * 100)}%${bat.charging ? ' (cargando)' : ''}`;
+              } catch (_) {}
+            }
+            return {
+              text:
+                `Estado de Metrux v0.1:\n` +
+                `• Red: ${navigator.onLine ? 'ONLINE' : 'OFFLINE (modo local)'}\n` +
+                `• Batería: ${batText}\n` +
+                `• Memoria: ${mem.facts.length} recuerdos, ${mem.notes.length} notas, ${mem.trained.length} comandos\n` +
+                `• Voz: ${MetruxVoice.getVoiceInfo()}`
+            };
+          }
+
+          /* 8. Calculadora segura sin eval() */
+          const mathResult = tryMathIntent(normClean);
+          if (mathResult) return mathResult;
+
+          /* 9. Conversación base y guía rápida */
+          if (/^(?:hola|buenas|hey|que\s+mas|que\s+tal|buenos\s+dias|buenas\s+tardes|buenas\s+noches|metrux)$/.test(normClean)) {
+            return { text: '¿Qué más? Aquí Metrux activo y sin límites de mensajes. Dime qué hacemos o escribe "ayuda" si quieres ver los comandos.' };
+          }
+
+          if (/^(?:como\s+estas|todo\s+bien|como\s+vas)$/.test(normClean)) {
+            return { text: 'Al cien y corriendo local en tu celular. ¿Qué necesitas hoy?' };
+          }
+
+          if (/^(?:gracias|muchas\s+gracias|vale\s+gracias)$/.test(normClean)) {
+            return { text: 'A la orden. Si necesitas otra cosa, suéltalo.' };
+          }
+
+          if (/^(?:ayuda|comandos|que\s+puedes\s+hacer)$/.test(normClean)) {
+            return {
+              text:
+                'Comandos locales listos:\n' +
+                '• recuerda que [dato] / qué recuerdas / olvida [palabra]\n' +
+                '• anota [idea] / ver notas / borra nota [número]\n' +
+                '• aprende: cuando diga [frase] responde [respuesta]\n' +
+                '• temporizador de [N] segundos/minutos\n' +
+                '• cálculos rápidos (ej: 18% de 250000 o (45+15)*3)\n' +
+                '• hora / fecha / batería / estado\n' +
+                '• busca [tema] / abre youtube [tema] / whatsapp a [número] [mensaje]'
+            };
+          }
+
+          /* 10. Respaldo honesto cuando no reconoce la intención */
+          const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(raw)}`;
+          return {
+            text:
+              `Esa no me la sé todavía porque corro 100% local sin API externa. ` +
+              `Si quieres enseñármela, dime:\naprende: cuando diga ${raw} responde [tu respuesta]`,
+            action: { url: googleUrl, label: 'Buscar en Google' }
+          };
+        }
+
+        return { process };
+      })();
+
+      /* =====================================================================
+         CONTROLADOR DE INTERFAZ, WEB AUDIO Y TEMPORIZADORES
+      ===================================================================== */
+      const els = {
+        connBadge: document.getElementById('connBadge'),
+        connText: document.getElementById('connText'),
+        muteBtn: document.getElementById('muteBtn'),
+        muteLabel: document.getElementById('muteLabel'),
+        drawerBtn: document.getElementById('drawerBtn'),
+        noticeBar: document.getElementById('noticeBar'),
+        noticeText: document.getElementById('noticeText'),
+        noticeClose: document.getElementById('noticeClose'),
+        timersBar: document.getElementById('timersBar'),
+        coreSection: document.getElementById('coreSection'),
+        coreBtn: document.getElementById('coreBtn'),
+        coreStateLabel: document.getElementById('coreStateLabel'),
+        coreSubLabel: document.getElementById('coreSubLabel'),
+        chatFeed: document.getElementById('chatFeed'),
+        chatForm: document.getElementById('chatForm'),
+        chatInput: document.getElementById('chatInput'),
+        micBtn: document.getElementById('micBtn'),
+        drawerBackdrop: document.getElementById('drawerBackdrop'),
+        memoryDrawer: document.getElementById('memoryDrawer'),
+        closeDrawerBtn: document.getElementById('closeDrawerBtn'),
+        drawerBody: document.getElementById('drawerBody'),
+        importFileInput: document.getElementById('importFileInput'),
+        tabBtns: Array.from(document.querySelectorAll('.tab-btn'))
+      };
+
+      let activeTab = 'facts';
+      let audioCtx = null;
+      let activeTimers = [];
+      let timerTickInterval = null;
+
+      function unlockAudio() {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!audioCtx) audioCtx = new AudioCtx();
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playTimerChime() {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        try {
+          if (!audioCtx) audioCtx = new AudioCtx();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const now = audioCtx.currentTime;
+          const notes = [880, 1174.66, 1318.51, 1760];
+          notes.forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+            gain.gain.exponentialRampToValueAtTime(0.24, now + idx * 0.16 + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.16 + 0.34);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + idx * 0.16);
+            osc.stop(now + idx * 0.16 + 0.36);
+          });
+        } catch (_) {}
+      }
+
+      function showNotice(msg) {
+        els.noticeText.textContent = msg;
+        els.noticeBar.classList.add('show');
+      }
+
+      function hideNotice() {
+        els.noticeBar.classList.remove('show');
+      }
+
+      function updateConnectionBadge() {
+        const online = navigator.onLine;
+        els.connBadge.classList.toggle('is-offline', !online);
+        els.connText.textContent = online ? 'ONLINE' : 'OFFLINE · LOCAL';
+      }
+
+      function updateMuteUI() {
+        const muted = MetruxVoice.isMuted();
+        els.muteBtn.classList.toggle('muted', muted);
+        els.muteBtn.classList.toggle('active', !muted);
+        els.muteLabel.textContent = muted ? 'VOZ OFF' : 'VOZ ON';
+      }
+
+      function setCoreState(state, subtitle) {
+        els.coreSection.dataset.state = state;
+        const labels = {
+          idle: 'REPOSO',
+          listening: 'ESCUCHANDO',
+          thinking: 'PENSANDO',
+          speaking: 'HABLANDO'
+        };
+        const subs = {
+          idle: 'Toca el núcleo o el micrófono',
+          listening: 'Habla ahora...',
+          thinking: 'Procesando en local...',
+          speaking: 'Toca para interrumpir'
+        };
+        els.coreStateLabel.textContent = labels[state] || 'REPOSO';
+        els.coreSubLabel.textContent = subtitle || subs[state] || '';
+
+        els.micBtn.classList.toggle('is-listening', state === 'listening');
+        els.micBtn.classList.toggle('is-interrupt', state === 'speaking');
+      }
+
+      function renderMessageNode(msg) {
+        const card = document.createElement('article');
+        card.className = `msg ${msg.sender}`;
+
+        const head = document.createElement('div');
+        head.className = 'msg-head';
+
+        const senderSpan = document.createElement('span');
+        senderSpan.className = 'msg-sender';
+        senderSpan.textContent = msg.sender === 'user' ? 'TÚ' : 'METRUX';
+
+        const timeSpan = document.createElement('span');
+        timeSpan.textContent = msg.time;
+
+        head.append(senderSpan, timeSpan);
+
+        const body = document.createElement('div');
+        body.textContent = msg.text;
+
+        card.append(head, body);
+
+        if (msg.actionUrl) {
+          const actions = document.createElement('div');
+          actions.className = 'msg-actions';
+
+          const link = document.createElement('a');
+          link.className = 'action-chip';
+          link.href = msg.actionUrl;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = msg.actionLabel || 'Abrir enlace';
+
+          actions.appendChild(link);
+          card.appendChild(actions);
+        }
+
+        return card;
+      }
+
+      function renderChatHistory() {
+        els.chatFeed.textContent = '';
+        const messages = MetruxMemory.getAll().messages;
+        if (!messages.length) {
+          const welcome = {
+            sender: 'metrux',
+            text: 'Metrux v0.1 listo en tu celular. Todo corre en local sin APIs ni límite de mensajes. Dime algo o escribe "ayuda".',
+            time: formatClock(new Date()),
+            actionUrl: '',
+            actionLabel: ''
+          };
+          els.chatFeed.appendChild(renderMessageNode(welcome));
+          return;
+        }
+        const frag = document.createDocumentFragment();
+        messages.forEach(m => frag.appendChild(renderMessageNode(m)));
+        els.chatFeed.appendChild(frag);
+        els.chatFeed.scrollTop = els.chatFeed.scrollHeight;
+      }
+
+      function appendMessage(sender, text, action) {
+        const saved = MetruxMemory.addMessage(sender, text, action);
+        if (els.chatFeed.childElementCount === 1 && MetruxMemory.getAll().messages.length === 1) {
+          els.chatFeed.textContent = '';
+        }
+        els.chatFeed.appendChild(renderMessageNode(saved));
+        els.chatFeed.scrollTop = els.chatFeed.scrollHeight;
+      }
+
+      function formatRemaining(ms) {
+        const total = Math.max(0, Math.ceil(ms / 1000));
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+        const pad = n => String(n).padStart(2, '0');
+        return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+      }
+
+      function renderTimers() {
+        if (!activeTimers.length) {
+          els.timersBar.classList.remove('show');
+          els.timersBar.textContent = '';
+          if (timerTickInterval) {
+            clearInterval(timerTickInterval);
+            timerTickInterval = null;
+          }
+          return;
+        }
+
+        els.timersBar.classList.add('show');
+        els.timersBar.textContent = '';
+        const now = Date.now();
+
+        activeTimers.forEach(t => {
+          const pill = document.createElement('div');
+          pill.className = 'timer-pill';
+
+          const txt = document.createElement('span');
+          txt.textContent = `⏱ ${formatRemaining(t.endAt - now)}`;
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'timer-cancel';
+          btn.setAttribute('aria-label', 'Cancelar temporizador');
+          btn.textContent = '✕';
+          btn.addEventListener('click', () => {
+            activeTimers = activeTimers.filter(item => item.id !== t.id);
+            renderTimers();
+          });
+
+          pill.append(txt, btn);
+          els.timersBar.appendChild(pill);
+        });
+      }
+
+      function startTimer(seconds, label) {
+        unlockAudio();
+        const timer = {
+          id: makeId(),
+          label,
+          endAt: Date.now() + seconds * 1000
+        };
+        activeTimers.push(timer);
+        renderTimers();
+
+        if (!timerTickInterval) {
+          timerTickInterval = setInterval(() => {
+            const now = Date.now();
+            const finished = activeTimers.filter(t => t.endAt <= now);
+            if (finished.length) {
+              activeTimers = activeTimers.filter(t => t.endAt > now);
+              finished.forEach(t => {
+                playTimerChime();
+                const alertMsg = `Tiempo cumplido: terminó el temporizador de ${t.label}.`;
+                appendMessage('metrux', alertMsg);
+                MetruxVoice.speak(alertMsg);
+              });
+            }
+            renderTimers();
+          }, 250);
+        }
+      }
+
+      function openExternal(url) {
+        try {
+          window.open(url, '_blank', 'noopener,noreferrer');
+        } catch (_) {}
+      }
+
+      async function handleUserMessage(rawText) {
+        const text = String(rawText || '').trim();
+        if (!text) return;
+
+        unlockAudio();
+        MetruxVoice.stopSpeaking();
+        appendMessage('user', text);
+        setCoreState('thinking');
+
+        await new Promise(r => setTimeout(r, 120));
+
+        const reply = await MetruxBrain.process(text, {
+          startTimer,
+          openExternal,
+          onMemoryChanged: renderDrawerContent
+        });
+
+        if (!reply) {
+          setCoreState('idle');
+          return;
+        }
+
+        appendMessage('metrux', reply.text, reply.action || null);
+        if (MetruxVoice.isMuted()) {
+          setCoreState('idle');
+        } else {
+          setCoreState('idle');
+          MetruxVoice.speak(reply.text);
+        }
+      }
+
+      /* DRAWER DE MEMORIA Y COMANDOS */
+      function openDrawer() {
+        renderDrawerContent();
+        els.drawerBackdrop.classList.add('open');
+        els.memoryDrawer.classList.add('open');
+      }
+
+      function closeDrawer() {
+        els.drawerBackdrop.classList.remove('open');
+        els.memoryDrawer.classList.remove('open');
+      }
+
+      function createMemCard(mainText, subText, onDelete) {
+        const card = document.createElement('div');
+        card.className = 'mem-card';
+
+        const left = document.createElement('div');
+        left.className = 'mem-text';
+        left.textContent = mainText;
+
+        if (subText) {
+          const sub = document.createElement('span');
+          sub.className = 'mem-sub';
+          sub.textContent = subText;
+          left.appendChild(sub);
+        }
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'mem-del';
+        del.setAttribute('aria-label', 'Borrar ítem');
+        del.textContent = '✕';
+        del.addEventListener('click', onDelete);
+
+        card.append(left, del);
+        return card;
+      }
+
+      function renderDrawerContent() {
+        const mem = MetruxMemory.getAll();
+        els.drawerBody.textContent = '';
+
+        els.tabBtns.forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.tab === activeTab);
+        });
+
+        if (activeTab === 'facts') {
+          if (!mem.facts.length) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-state';
+            empty.textContent = 'Sin recuerdos todavía. Di: "recuerda que [dato]".';
+            els.drawerBody.appendChild(empty);
+            return;
+          }
+          mem.facts.forEach(f => {
+            els.drawerBody.appendChild(
+              createMemCard(f.text, new Date(f.createdAt).toLocaleDateString('es-CO'), () => {
+                MetruxMemory.deleteFactById(f.id);
+                renderDrawerContent();
+              })
+            );
+          });
+          return;
+        }
+
+        if (activeTab === 'notes') {
+          if (!mem.notes.length) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-state';
+            empty.textContent = 'Sin notas todavía. Di: "anota [idea]".';
+            els.drawerBody.appendChild(empty);
+            return;
+          }
+          mem.notes.forEach((n, idx) => {
+            els.drawerBody.appendChild(
+              createMemCard(`#${idx + 1} · ${n.text}`, new Date(n.createdAt).toLocaleDateString('es-CO'), () => {
+                MetruxMemory.deleteNoteById(n.id);
+                renderDrawerContent();
+              })
+            );
+          });
+          return;
+        }
+
+        if (activeTab === 'trained') {
+          if (!mem.trained.length) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-state';
+            empty.textContent = 'Sin comandos aprendidos. Usa: "aprende: cuando diga [frase] responde [respuesta]".';
+            els.drawerBody.appendChild(empty);
+            return;
+          }
+          mem.trained.forEach(t => {
+            els.drawerBody.appendChild(
+              createMemCard(`Cuando diga: "${t.trigger}"`, `Responde: ${t.response}`, () => {
+                MetruxMemory.deleteTrainedById(t.id);
+                renderDrawerContent();
+              })
+            );
+          });
+          return;
+        }
+
+        /* Pestaña Respaldo */
+        const box = document.createElement('div');
+        box.className = 'backup-box';
+
+        const expBtn = document.createElement('button');
+        expBtn.type = 'button';
+        expBtn.className = 'full-btn';
+        expBtn.textContent = 'Exportar toda la memoria (.json)';
+        expBtn.addEventListener('click', () => {
+          MetruxMemory.exportJSON();
+          showNotice('Memoria exportada en archivo .json.');
+        });
+
+        const impBtn = document.createElement('button');
+        impBtn.type = 'button';
+        impBtn.className = 'full-btn secondary';
+        impBtn.textContent = 'Importar memoria desde (.json)';
+        impBtn.addEventListener('click', () => els.importFileInput.click());
+
+        const clearChatBtn = document.createElement('button');
+        clearChatBtn.type = 'button';
+        clearChatBtn.className = 'full-btn danger';
+        clearChatBtn.textContent = 'Limpiar historial del chat';
+        clearChatBtn.addEventListener('click', () => {
+          MetruxMemory.clearMessages();
+          renderChatHistory();
+          closeDrawer();
+        });
+
+        const info = document.createElement('div');
+        info.className = 'info-card';
+        const strong1 = document.createElement('strong');
+        strong1.textContent = 'Almacenamiento local: ';
+        const line1 = document.createTextNode(
+          `${MetruxMemory.isPersistent() ? 'Activo (localStorage)' : 'Solo sesión actual'}. ` +
+          `Se guardan ${mem.facts.length} recuerdos, ${mem.notes.length} notas, ${mem.trained.length} comandos y los últimos ${mem.messages.length}/30 mensajes. ` +
+          `No existe límite de mensajes enviados.`
+        );
+        info.append(strong1, line1);
+
+        box.append(expBtn, impBtn, clearChatBtn, info);
+        els.drawerBody.appendChild(box);
+      }
+
+      /* EVENTOS */
+      els.chatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = els.chatInput.value;
+        els.chatInput.value = '';
+        handleUserMessage(val);
+      });
+
+      els.coreBtn.addEventListener('click', () => {
+        unlockAudio();
+        MetruxVoice.handlePrimaryTrigger();
+      });
+
+      els.micBtn.addEventListener('click', () => {
+        unlockAudio();
+        MetruxVoice.handlePrimaryTrigger();
+      });
+
+      els.muteBtn.addEventListener('click', () => {
+        MetruxVoice.toggleMute();
+        updateMuteUI();
+      });
+
+      els.drawerBtn.addEventListener('click', openDrawer);
+      els.closeDrawerBtn.addEventListener('click', closeDrawer);
+      els.drawerBackdrop.addEventListener('click', closeDrawer);
+      els.noticeClose.addEventListener('click', hideNotice);
+
+      els.tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeTab = btn.dataset.tab;
+          renderDrawerContent();
+        });
+      });
+
+      els.importFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            MetruxMemory.importJSON(String(reader.result || ''));
+            renderChatHistory();
+            renderDrawerContent();
+            showNotice('Memoria importada correctamente.');
+          } catch (err) {
+            showNotice(err.message || 'No se pudo importar ese archivo JSON.');
+          } finally {
+            els.importFileInput.value = '';
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      window.addEventListener('online', updateConnectionBadge);
+      window.addEventListener('offline', updateConnectionBadge);
+
+      /* INICIALIZACIÓN */
+      MetruxVoice.init({
+        onState: (state, sub) => setCoreState(state, sub),
+        onInterim: (txt) => {
+          if (txt) els.coreSubLabel.textContent = `"${txt}"`;
+        },
+        onFinalTranscript: (txt) => handleUserMessage(txt),
+        onNotice: (msg) => showNotice(msg)
+      });
+
+      updateConnectionBadge();
+      updateMuteUI();
+      renderChatHistory();
+      if (!MetruxMemory.isPersistent()) {
+        showNotice('localStorage está restringido en este origen; usa un servidor local para memoria persistente.');
+      }
+    })();
+  </script>
+</body>
+</html>
