@@ -3,7 +3,7 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'Método no permitido.' });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) {
     return res.status(500).json({
       error: 'Falta configurar GEMINI_API_KEY en las variables de entorno de Vercel.'
@@ -39,7 +39,6 @@ module.exports = async function handler(req, res) {
     memoryBlock ? `\nCONTEXTO PERSISTENTE DEL USUARIO:\n${memoryBlock}` : ''
   ].filter(Boolean).join('\n');
 
-  // Construye historial limpio alternando roles user/model para la API de Gemini
   const contents = [];
   for (const item of rawHistory) {
     if (!item || typeof item.text !== 'string' || !item.text.trim()) continue;
@@ -60,8 +59,12 @@ module.exports = async function handler(req, res) {
     contents.push({ role: 'user', parts: [{ text: message }] });
   }
 
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+  const isVertexKey = apiKey.startsWith('AQ.');
+
+  const endpoint = isVertexKey
+    ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
+    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   async function callGemini(useSearchTool) {
     const payload = {
@@ -73,7 +76,7 @@ module.exports = async function handler(req, res) {
       }
     };
     if (useSearchTool) {
-      payload.tools = [{ google_search: {} }];
+      payload.tools = [isVertexKey ? { googleSearch: {} } : { google_search: {} }];
     }
     return fetch(endpoint, {
       method: 'POST',
@@ -85,7 +88,6 @@ module.exports = async function handler(req, res) {
   try {
     let apiRes = await callGemini(true);
 
-    // Si el modelo o cuota rechaza el tool de Google Search con 400, reintenta sin búsqueda
     if (apiRes.status === 400) {
       apiRes = await callGemini(false);
     }
@@ -95,10 +97,10 @@ module.exports = async function handler(req, res) {
     if (!apiRes.ok) {
       if (apiRes.status === 429) {
         return res.status(429).json({
-          error: 'Límite temporal del nivel gratuito alcanzado. Espera unos segundos y vuelve a intentar.'
+          error: 'Límite temporal gratuito alcanzado. Espera unos segundos y vuelve a intentar.'
         });
       }
-      const apiMsg = data?.error?.message || `Error ${apiRes.status} de Gemini API.`;
+      const apiMsg = data?.error?.message || `Error ${apiRes.status} desde el servidor de Google.`;
       return res.status(apiRes.status).json({ error: apiMsg });
     }
 
@@ -116,7 +118,6 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    // Si usó búsqueda en Google, devuelve el primer enlace como botón útil
     const chunks = candidate?.groundingMetadata?.groundingChunks || [];
     const firstWeb = chunks.find(c => c?.web?.uri);
     const action = firstWeb
@@ -126,7 +127,7 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({ reply: replyText, action });
   } catch (_) {
     return res.status(502).json({
-      error: 'No se pudo conectar con Google AI Studio desde el servidor de Vercel.'
+      error: 'No se pudo conectar con Google desde el servidor de Vercel.'
     });
   }
 };
