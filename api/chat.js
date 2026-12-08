@@ -3,10 +3,16 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'Método no permitido.' });
   }
 
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const apiKey = (process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) {
     return res.status(500).json({
-      error: 'Falta configurar GEMINI_API_KEY en las variables de entorno de Vercel.'
+      error: 'Falta guardar la clave de Groq en Environment Variables de Vercel.'
+    });
+  }
+
+  if (!apiKey.startsWith('gsk_')) {
+    return res.status(400).json({
+      error: `Vercel todavía tiene la clave vieja (${apiKey.slice(0, 4)}...). Reemplázala por tu clave gsk_ de Groq y haz Redeploy.`
     });
   }
 
@@ -39,57 +45,38 @@ module.exports = async function handler(req, res) {
     memoryBlock ? `\nCONTEXTO PERSISTENTE DEL USUARIO:\n${memoryBlock}` : ''
   ].filter(Boolean).join('\n');
 
-  const contents = [];
+  const messages = [{ role: 'system', content: systemPrompt }];
   for (const item of rawHistory) {
     if (!item || typeof item.text !== 'string' || !item.text.trim()) continue;
-    const role = item.sender === 'user' ? 'user' : 'model';
-    if (contents.length === 0 && role === 'model') continue;
-    const last = contents[contents.length - 1];
-    if (last && last.role === role) {
-      last.parts[0].text += '\n' + item.text.trim();
-    } else {
-      contents.push({ role, parts: [{ text: item.text.trim() }] });
-    }
+    messages.push({
+      role: item.sender === 'user' ? 'user' : 'assistant',
+      content: item.text.trim()
+    });
   }
+  messages.push({ role: 'user', content: message });
 
-  const lastMsg = contents[contents.length - 1];
-  if (lastMsg && lastMsg.role === 'user') {
-    lastMsg.parts[0].text += '\n' + message;
-  } else {
-    contents.push({ role: 'user', parts: [{ text: message }] });
-  }
-
-  const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
-  const isVertexKey = apiKey.startsWith('AQ.');
-
-  const endpoint = isVertexKey
-    ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
-    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-  async function callGemini(useSearchTool) {
-    const payload = {
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents,
-      generationConfig: {
-        temperature: 0.7,
-        maxOutputTokens: 1024
-      }
-    };
-    if (useSearchTool) {
-      payload.tools = [isVertexKey ? { googleSearch: {} } : { google_search: {} }];
-    }
-    return fetch(endpoint, {
+  async function askGroq(modelName) {
+    return fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: modelName,
+        messages,
+        temperature: 0.7,
+        max_tokens: 1024
+      })
     });
   }
 
   try {
-    let apiRes = await callGemini(true);
+    const primaryModel = (process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim();
+    let apiRes = await askGroq(primaryModel);
 
-    if (apiRes.status === 400) {
-      apiRes = await callGemini(false);
+    if (apiRes.status === 400 || apiRes.status === 404) {
+      apiRes = await askGroq('llama-3.1-8b-instant');
     }
 
     const data = await apiRes.json().catch(() => ({}));
@@ -97,37 +84,24 @@ module.exports = async function handler(req, res) {
     if (!apiRes.ok) {
       if (apiRes.status === 429) {
         return res.status(429).json({
-          error: 'Límite temporal gratuito alcanzado. Espera unos segundos y vuelve a intentar.'
+          error: 'Límite temporal del nivel gratuito alcanzado. Espera unos segundos y vuelve a intentar.'
         });
       }
-      const apiMsg = data?.error?.message || `Error ${apiRes.status} desde el servidor de Google.`;
+      const apiMsg = data?.error?.message || `Error ${apiRes.status} de Groq.`;
       return res.status(apiRes.status).json({ error: apiMsg });
     }
 
-    const candidate = data?.candidates?.[0];
-    const parts = candidate?.content?.parts || [];
-    const replyText = parts
-      .filter(p => typeof p.text === 'string' && !p.thought)
-      .map(p => p.text)
-      .join('')
-      .trim();
-
+    const replyText = (data?.choices?.[0]?.message?.content || '').trim();
     if (!replyText) {
       return res.status(200).json({
-        reply: 'No pude generar una respuesta para eso. Intenta formularlo de otra manera.'
+        reply: 'No pude generar una respuesta para eso. Intenta de nuevo.'
       });
     }
 
-    const chunks = candidate?.groundingMetadata?.groundingChunks || [];
-    const firstWeb = chunks.find(c => c?.web?.uri);
-    const action = firstWeb
-      ? { url: firstWeb.web.uri, label: `Fuente: ${firstWeb.web.title || 'Ver resultado'}` }
-      : null;
-
-    return res.status(200).json({ reply: replyText, action });
+    return res.status(200).json({ reply: replyText, action: null });
   } catch (_) {
     return res.status(502).json({
-      error: 'No se pudo conectar con Google desde el servidor de Vercel.'
+      error: 'No se pudo conectar con Groq desde el servidor de Vercel.'
     });
   }
 };
